@@ -3,8 +3,8 @@ library;
 
 import 'dart:js_interop';
 
+import 'package:jaspr/client.dart';
 import 'package:jaspr/dom.dart';
-import 'package:jaspr/jaspr.dart';
 import 'package:jaspr_anatomy/jaspr_anatomy.dart';
 import 'package:jaspr_anatomy/snapshot.dart';
 import 'package:jaspr_anatomy/src/overlay/dom_map.dart';
@@ -68,6 +68,20 @@ void main() {
       expect([for (final node in live.snapshot.components) live.snapshot.typeOf(node).name], ['Panel', 'Detail']);
       final detail = live.snapshot.elements.firstWhere((node) => node.tag == 'p');
       expect(live.elements[detail.id], web.document.querySelector('.detail'));
+    });
+
+    testClient('a client component is described without the builder Jaspr wraps it in', (tester) async {
+      Jaspr.initializeApp(
+        options: ClientOptions(clients: () => {'panel': ClientLoader((_) => const Panel())}),
+      );
+      web.document.body!.innerHTML =
+          r'<!--@panel--><div class="panel"><button class="toggle">toggle</button></div><!--/@panel-->'.toJS;
+      tester.pumpComponent(const Anatomy(child: ClientApp()));
+
+      final live = LiveTree.read()!.snapshot;
+      final islands = live.components.where((node) => node.client != null);
+      expect([for (final node in islands) live.typeOf(node).name], ['Panel']);
+      expect([for (final node in live.components) live.typeOf(node).name], isNot(contains('StatefulBuilder')));
     });
 
     testClient('leaves the page markup alone', (tester) async {

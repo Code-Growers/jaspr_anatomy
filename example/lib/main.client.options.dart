@@ -27,15 +27,22 @@ import 'package:jaspr_anatomy_example/components/theme_toggle.dart'
 ///   runApp(...);
 /// }
 /// ```
-ClientOptions get defaultClientOptions => ClientOptions(
-  clients: {
-    'counter': ClientLoader(
-      (p) => _counter.Counter(label: p.get<String>('label')),
-      loader: _counter.loadLibrary,
-    ),
-    'theme_toggle': ClientLoader(
-      (p) => _theme_toggle.ThemeToggle(),
-      loader: _theme_toggle.loadLibrary,
-    ),
-  },
-);
+ClientOptions get defaultClientOptions => ClientOptions(clients: _$clients);
+
+// A top-level function, so hot reload picks up added or removed clients.
+Map<String, ClientLoader> _$clients() => {
+  'counter': ClientLoader(
+    (p) => _counter.Counter(label: p.get<String>('label')),
+    loader: _counter.loadLibrary,
+    libraryId: kDebugMode
+        ? 'package:jaspr_anatomy_example/components/counter.dart'
+        : null,
+  ),
+  'theme_toggle': ClientLoader(
+    (p) => _theme_toggle.ThemeToggle(),
+    loader: _theme_toggle.loadLibrary,
+    libraryId: kDebugMode
+        ? 'package:jaspr_anatomy_example/components/theme_toggle.dart'
+        : null,
+  ),
+};

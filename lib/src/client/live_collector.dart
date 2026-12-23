@@ -94,8 +94,9 @@ class _LiveCollector {
       return;
     }
 
-    if (_islandRootPending && component is Builder) {
-      // Jaspr wraps each @client component in a keyed Builder.
+    if (_islandRootPending && (component is Builder || component is StatefulBuilder)) {
+      // Jaspr wraps each @client component in a keyed Builder, or in a
+      // StatefulBuilder since 0.24.0-beta.3.
       element.visitChildren((child) => visit(child, out));
       return;
     }
