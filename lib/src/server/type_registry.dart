@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
+
+import 'package:path/path.dart' as p;
 
 import '../core/snapshot.dart';
 import '../protocol.dart';
@@ -51,8 +55,25 @@ class TypeRegistry {
       // Hosted and git dependencies live in the pub cache; everything else is
       // source the developer can edit.
       if (file == null || file.contains('/.pub-cache/') || file.contains(r'\Pub\Cache\')) return Origin.package;
+      final pubCache = _pubCache;
+      if (pubCache != null && p.isWithin(pubCache, file)) return Origin.package;
     }
     return Origin.project;
+  }
+
+  /// The pub cache recorded by `dart pub get`, which PUB_CACHE can move.
+  static final String? _pubCache = _readPubCache();
+
+  static String? _readPubCache() {
+    try {
+      final config = Isolate.packageConfigSync;
+      if (config == null || !config.isScheme('file')) return null;
+      final json = jsonDecode(File.fromUri(config).readAsStringSync());
+      if (json case {'pubCache': final String uri}) return p.fromUri(uri);
+    } on Object {
+      // Not readable on this runtime.
+    }
+    return null;
   }
 
   String? _fileFor(Uri library) => _fileByLibrary[library.toString()] ??= _resolveFile(library);

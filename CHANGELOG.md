@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-dev.3
+
+- Fixed: with `PUB_CACHE` set to another folder, the overlay, `inspect` and `scan` treated components of dependencies as part of the project.
+
 ## 0.1.0-dev.2
 
 - `Anatomy` also works in the browser. Around the client root it lets the overlay follow what `@client` components build after load, and it gives client-mode apps the overlay without a server.

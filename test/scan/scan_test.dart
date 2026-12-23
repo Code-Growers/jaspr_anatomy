@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:jaspr_anatomy/scan.dart';
@@ -67,6 +68,38 @@ void main() {
 
     final uses = readCodeUses(result.root)!;
     expect(uses['package:jaspr_anatomy_example/components/layout.dart#NavLink'], 6);
+  });
+
+  test('dependencies in a custom pub cache are not read', () async {
+    final temp = Directory.systemTemp.createTempSync('jaspr_anatomy');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    void write(String path, String content) => File(p.join(temp.path, path))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(content);
+    write('app/pubspec.yaml', 'name: app\ndependencies:\n  hosted: any\n  local:\n    path: ../local\n');
+    write('app/lib/app.dart', '');
+    write('local/pubspec.yaml', 'name: local\n');
+    write('local/lib/local.dart', '');
+    write('cache/hosted/pub.dev/hosted-1.0.0/pubspec.yaml', 'name: hosted\n');
+    write('cache/hosted/pub.dev/hosted-1.0.0/lib/hosted.dart', '');
+    write(
+      'app/.dart_tool/package_config.json',
+      jsonEncode({
+        'configVersion': 2,
+        'packages': [
+          for (final (name, path) in [
+            ('app', 'app'),
+            ('local', 'local'),
+            ('hosted', 'cache/hosted/pub.dev/hosted-1.0.0'),
+          ])
+            {'name': name, 'rootUri': p.toUri(p.join(temp.path, path)).toString(), 'packageUri': 'lib/'},
+        ],
+        'pubCache': p.toUri(p.join(temp.path, 'cache')).toString(),
+      }),
+    );
+
+    final result = await scanProject(p.join(temp.path, 'app'));
+    expect(result.packages, ['app', 'local']);
   });
 
   test('a directory without a pubspec is refused with a reason', () {

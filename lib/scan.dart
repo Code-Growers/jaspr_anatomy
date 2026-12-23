@@ -244,6 +244,11 @@ Map<String, String>? _localPackages(String root) {
 
   final json = jsonDecode(config.readAsStringSync()) as Map<String, Object?>;
   final base = config.parent.uri;
+  // Where pub keeps its cache when PUB_CACHE moves it.
+  final pubCache = switch (json['pubCache']) {
+    final String uri => p.fromUri(uri),
+    _ => null,
+  };
   final result = <String, String>{};
   for (final entry in (json['packages'] as List<Object?>? ?? const []).cast<Map<String, Object?>>()) {
     final uri = base.resolve(entry['rootUri']! as String);
@@ -251,6 +256,7 @@ Map<String, String>? _localPackages(String root) {
     final path = p.normalize(uri.toFilePath());
     // Hosted and git dependencies, and the SDK's own packages, are not the
     // developer's to change.
+    if (pubCache != null && p.isWithin(pubCache, path)) continue;
     final parts = p.split(path);
     if (parts.contains('.pub-cache') || parts.contains('Pub') && parts.contains('Cache')) continue;
     if (parts.contains('flutter') && parts.contains('packages') || parts.contains('dart-sdk')) continue;
