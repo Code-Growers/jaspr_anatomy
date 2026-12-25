@@ -120,7 +120,11 @@ Future<void> main(List<String> arguments) async {
   if (args.flag('json')) {
     final json = analysisToJson(analysis, root: root);
     if (args.flag('snapshot')) json['snapshots'] = [for (final snapshot in snapshots) snapshot.toJson()];
-    stdout.writeln(const JsonEncoder.withIndent('  ').convert(json));
+    // The encoder leaves these control characters as they are.
+    final text = const JsonEncoder.withIndent('  ')
+        .convert(json)
+        .replaceAllMapped(RegExp(r'[\x7f-\x9f]'), (match) => '\\u00${match[0]!.codeUnitAt(0).toRadixString(16)}');
+    stdout.writeln(text);
   } else {
     stdout.write(
       renderReport(

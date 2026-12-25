@@ -25,7 +25,7 @@ void main() {
   // The script can be parsed twice, for example when a hot reload brings a
   // fresh copy of the page. One overlay is enough.
   if (globalContext.has(_apiName)) return;
-  final script = web.document.getElementById(anatomyDataId);
+  final script = scriptById(anatomyDataId, type: 'application/json');
   // A client-mode app has no server snapshot; its client program describes it.
   if (script == null && !LiveTree.available) return;
   Overlay(script).start();
@@ -56,7 +56,7 @@ class Overlay {
   String? get _root => _script?.getAttribute('data-root');
 
   /// The script element that started the overlay in a client-mode app.
-  web.Element? get _ownScript => web.document.getElementById(anatomyOverlayId);
+  web.Element? get _ownScript => scriptById(anatomyOverlayId);
 
   void start() {
     if (_script case final script?) {
@@ -249,7 +249,7 @@ class Overlay {
   }
 
   void _pageChanged() {
-    final current = web.document.getElementById(anatomyDataId);
+    final current = scriptById(anatomyDataId, type: 'application/json');
     if (current != null && current != _script) {
       // A new copy of the page arrived, with its own description.
       try {

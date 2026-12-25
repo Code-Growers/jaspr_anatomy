@@ -251,6 +251,36 @@ void main() {
       expect(report, contains('## Tree'));
     });
 
+    test('text from the page stays on its line and inside its block', () {
+      final escape = String.fromCharCode(0x1b);
+      AnatomyNode item() => AnatomyNode.element(
+        tag: 'div',
+        domId: 'a\n```\n# Heading$escape[2J',
+        classes: ['x`y$escape', 'z' * 5000],
+        children: [
+          AnatomyNode.element(tag: 'p'),
+          AnatomyNode.element(tag: 'p'),
+        ],
+      );
+      final snapshot = AnatomySnapshot(
+        url: '/a\n# Heading',
+        types: [ComponentType(name: 'Card\n# Heading | `x`', file: '/app/a\n# Heading.dart', line: 1)],
+        roots: [
+          AnatomyNode.component(type: 0, key: '$escape]0;title', children: [item(), item()]),
+        ],
+      );
+      final analysis = Analysis([snapshot, snapshot]);
+      expect(analysis.findings, isNotEmpty);
+      final report = renderReport(analysis, options: const ReportOptions(treeOptions: TreeOptions(elements: true)));
+
+      expect(report, isNot(contains(escape)));
+      expect(report, contains(r'key \u{1b}]0;title'));
+      expect(report, isNot(contains('\n# Heading')));
+      expect('```'.allMatches(report), hasLength(4));
+      expect(report, contains(r"| Card\u{a}# Heading \| 'x' | 2 |"));
+      expect(report.split('\n').map((text) => text.length), everyElement(lessThan(3000)));
+    });
+
     testServer('the JSON form is encodable and complete', (tester) async {
       final analysis = Analysis([await snapshotOf(tester, const FixturePage())]);
       final json = analysisToJson(analysis);

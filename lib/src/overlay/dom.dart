@@ -25,6 +25,33 @@ T el<T extends web.HTMLElement>(
   return element;
 }
 
+/// The script element with [id], or null. Other elements that carry the same
+/// id are part of the page's content and are passed over, and so is a script
+/// of another [type]. The last one wins, because the server appends its
+/// scripts after the app's output.
+web.HTMLScriptElement? scriptById(String id, {String? type}) {
+  final scripts = web.document.querySelectorAll('script[id="$id"]');
+  for (var i = scripts.length - 1; i >= 0; i--) {
+    final script = scripts.item(i)!;
+    if (!script.isA<web.HTMLScriptElement>()) continue;
+    if (type == null || (script as web.HTMLScriptElement).type == type) return script as web.HTMLScriptElement;
+  }
+  return null;
+}
+
+/// Whether [href] is an address that opens something, not one that runs or
+/// contains a document of its own.
+bool isSafeLink(String href) {
+  final String protocol;
+  try {
+    // The browser's own parser, so that both agree on what the scheme is.
+    protocol = web.URL(href, web.document.baseURI).protocol;
+  } on Object {
+    return false;
+  }
+  return !const {'javascript:', 'data:', 'vbscript:'}.contains(protocol);
+}
+
 /// Listens for [type] on [target].
 void on(
   web.EventTarget target,

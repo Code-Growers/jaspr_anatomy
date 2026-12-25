@@ -60,12 +60,45 @@ class Anatomy extends StatelessComponent {
           cookie: readCookie(context.headers['cookie'], anatomyCookie),
           hotkey: hotkey,
         );
+        binding.addRenderAdapter(_CacheHeadersAdapter(mode));
         if (mode != AnatomyMode.off) {
           binding.addRenderAdapter(_AnatomyAdapter(context as Element, mode, editorUrl));
         }
       }
     }
     return child;
+  }
+}
+
+/// Tells caches that the page depends on whether the request asked for anatomy.
+///
+/// Runs after the build, so that headers the app sets are taken into account.
+final class _CacheHeadersAdapter extends RenderAdapter {
+  _CacheHeadersAdapter(this.mode);
+
+  final AnatomyMode mode;
+
+  @override
+  void apply(MarkupRenderObject root) {
+    final headers = binding.responseHeaders;
+    if (mode.hasData) {
+      headers.removeWhere((name, _) => name.toLowerCase() == HttpHeaders.cacheControlHeader);
+      headers[HttpHeaders.cacheControlHeader] = ['no-store'];
+    }
+
+    // Names that differ only by case: the last one is sent.
+    final name = headers.keys.lastWhere(
+      (name) => name.toLowerCase() == HttpHeaders.varyHeader,
+      orElse: () => HttpHeaders.varyHeader,
+    );
+    final values = headers[name] ?? const [];
+    final fields = {for (final value in values) ...value.split(',').map((field) => field.trim().toLowerCase())};
+    if (fields.contains('*')) return;
+    headers[name] = [
+      ...values,
+      for (final field in const [anatomyHeader, HttpHeaders.cookieHeader])
+        if (!fields.contains(field)) field,
+    ];
   }
 }
 

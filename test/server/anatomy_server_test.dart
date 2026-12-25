@@ -240,6 +240,42 @@ void main() {
     });
   });
 
+  group('caching', () {
+    Future<Map<String, String>> headersOf(Component page, {String? anatomy}) async {
+      final result = await renderComponent(
+        page,
+        request: Request('GET', Uri.parse('http://test.server/'), headers: {anatomyHeader: ?anatomy}),
+      );
+      return result.toShelf().headers;
+    }
+
+    Set<String> fields(String? vary) => {...?vary?.toLowerCase().split(',').map((field) => field.trim())};
+
+    testServer('a page with data is not stored, whatever the app sets', (tester) async {
+      final page = Builder(
+        builder: (context) {
+          context
+            ..setHeader('Cache-Control', 'public, max-age=60')
+            ..setHeader('Vary', 'Accept-Language');
+          return const FixturePage();
+        },
+      );
+      final asked = await headersOf(Anatomy(enabled: true, child: page), anatomy: 'data');
+      expect(asked['cache-control'], 'no-store');
+      expect(fields(asked['vary']), containsAll(['accept-language', anatomyHeader, 'cookie']));
+
+      final plain = await headersOf(Anatomy(enabled: true, hotkey: false, child: page));
+      expect(plain['cache-control'], 'public, max-age=60');
+      expect(fields(plain['vary']), containsAll(['accept-language', anatomyHeader, 'cookie']));
+    });
+
+    testServer('a disabled wrapper leaves the headers alone', (tester) async {
+      final plain = await headersOf(const FixturePage());
+      final wrapped = await headersOf(const Anatomy(enabled: false, child: FixturePage()), anatomy: 'data');
+      expect(wrapped, plain);
+    });
+  });
+
   group('output shapes', () {
     testServer('async components are described in document order', (tester) async {
       tester.pumpComponent(

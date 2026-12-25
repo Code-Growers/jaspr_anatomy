@@ -439,6 +439,7 @@ class Panel {
     final file = type.file;
     if (file == null) return el('span', cls: 'dim', text: location);
     final href = editorUrl.replaceAll('{file}', Uri.encodeFull(file)).replaceAll('{line}', '${type.line ?? 1}');
+    if (!isSafeLink(href)) return el('span', cls: 'dim', text: location);
     return el('a', text: location, title: 'Open in the editor', attrs: {'href': href});
   }
 

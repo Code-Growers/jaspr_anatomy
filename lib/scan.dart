@@ -472,7 +472,17 @@ Map<String, int>? readCodeUses(String root) {
 }
 
 /// Writes [result] where other tools look for it, and returns the file.
+///
+/// Throws a [ScanException] when the path inside the app leads through a link,
+/// because the file could then end up outside the app.
 File writeScanIndex(ScanResult result) {
+  var path = result.root;
+  for (final part in p.posix.split(scanIndexPath)) {
+    path = p.join(path, part);
+    if (FileSystemEntity.isLinkSync(path)) {
+      throw ScanException('The result was not saved, because $path is a link.');
+    }
+  }
   final file = File(p.join(result.root, scanIndexPath))..parent.createSync(recursive: true);
   file.writeAsStringSync('${const JsonEncoder.withIndent('  ').convert(result.toJson())}\n');
   return file;

@@ -54,7 +54,13 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
-  if (args.flag('write')) writeScanIndex(result);
+  if (args.flag('write')) {
+    try {
+      writeScanIndex(result);
+    } on ScanException catch (error) {
+      stderr.writeln(error.message);
+    }
+  }
   if (args.flag('json')) {
     stdout.writeln(const JsonEncoder.withIndent('  ').convert(result.toJson()));
   } else {

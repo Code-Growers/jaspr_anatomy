@@ -21,6 +21,23 @@ class TreeOptions {
   final bool sources;
 }
 
+final RegExp _control = RegExp(r'[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]');
+
+/// [text] from a page, made fit for one line of a report: control characters
+/// become visible, backticks cannot end a code block, and the length is limited.
+String _plain(String text, {int max = 200}) {
+  final cut = text.length <= max ? text : '${text.substring(0, max - 1)}…';
+  return cut
+      .replaceAllMapped(_control, (match) => '\\u{${match[0]!.codeUnitAt(0).toRadixString(16)}}')
+      .replaceAll('`', "'");
+}
+
+/// Like [_plain], for paths, addresses and shapes, which can be long.
+String _plainLong(String text) => _plain(text, max: 1000);
+
+/// [text] as the content of a table cell.
+String _cell(String text) => text.replaceAll('|', r'\|');
+
 class _Line {
   _Line(this.label, this.children, {this.type});
 
@@ -40,9 +57,9 @@ String renderTree(AnatomySnapshot snapshot, {TreeOptions options = const TreeOpt
   final seenTypes = <String>{};
 
   String elementLabel(AnatomyNode node) {
-    final id = node.domId == null ? '' : '#${node.domId}';
-    final classes = node.classes.take(4).map((name) => '.$name').join();
-    return '<${node.tag}$id$classes${node.classes.length > 4 ? '…' : ''}>';
+    final id = node.domId == null ? '' : '#${_plain(node.domId!)}';
+    final classes = node.classes.take(4).map((name) => '.${_plain(name)}').join();
+    return '<${_plain(node.tag!)}$id$classes${node.classes.length > 4 ? '…' : ''}>';
   }
 
   List<_Line> build(List<AnatomyNode> nodes, int depth) {
@@ -56,8 +73,9 @@ String renderTree(AnatomySnapshot snapshot, {TreeOptions options = const TreeOpt
             continue;
           }
           final tooDeep = options.maxDepth != null && depth >= options.maxDepth!;
-          final marks = [if (node.client != null) 'client', if (node.key != null) 'key ${node.key}'];
-          final label = marks.isEmpty ? type.name : '${type.name} (${marks.join(', ')})';
+          final marks = [if (node.client != null) 'client', if (node.key != null) 'key ${_plain(node.key!)}'];
+          final name = _plain(type.name);
+          final label = marks.isEmpty ? name : '$name (${marks.join(', ')})';
           lines.add(_Line(label, tooDeep ? const [] : build(node.children, depth + 1), type: type));
         case NodeKind.element:
           if (options.elements) {
@@ -89,7 +107,7 @@ String renderTree(AnatomySnapshot snapshot, {TreeOptions options = const TreeOpt
       if (line.count > 1) buffer.write(' ×${line.count}');
       final type = line.type;
       if (options.sources && type != null && seenTypes.add(type.id)) {
-        if (shortLocation(type, root: root) case final location?) buffer.write('  — $location');
+        if (shortLocation(type, root: root) case final location?) buffer.write('  — ${_plainLong(location)}');
       }
       buffer.writeln();
       write(line.children, '$indent  ');
@@ -122,7 +140,7 @@ String _plural(int count, String singular, [String? plural]) =>
 
 String _owners(Map<String, int> owners) => owners.entries
     .map((entry) {
-      final name = entry.key.isEmpty ? 'outside any component' : '`${entry.key}`';
+      final name = entry.key.isEmpty ? 'outside any component' : '`${_plain(entry.key)}`';
       return entry.value > 1 ? '$name ×${entry.value}' : name;
     })
     .join(', ');
@@ -133,7 +151,8 @@ String describeFinding(MarkupFinding finding) {
       ? _plural(finding.minElements, 'element')
       : '${finding.minElements}–${finding.maxElements} elements';
   final likeness = finding.identical ? 'identical' : 'same root and children, contents differ';
-  final components = finding.components.map((name) => '`$name`').join(', ');
+  final components = finding.components.map((name) => '`${_plain(name)}`').join(', ');
+  final shape = _plainLong(finding.shape);
   String onPages(Iterable<Occurrence> occurrences) {
     final pages = {for (final occurrence in occurrences) occurrence.page};
     return pages.length > 1 ? ', on ${pages.length} pages' : '';
@@ -143,10 +162,10 @@ String describeFinding(MarkupFinding finding) {
     case FindingKind.duplicatesComponent:
       final copies = finding.inline.length;
       return 'Inline markup duplicates $components: ${_plural(copies, 'copy', 'copies')} of '
-          '`${finding.shape}` ($size; $likeness) in ${_owners(finding.inlineOwners)}'
+          '`$shape` ($size; $likeness) in ${_owners(finding.inlineOwners)}'
           '${onPages(finding.inline)}. Use the component there.';
     case FindingKind.twinComponents:
-      return '$components render the same markup `${finding.shape}` ($size; $likeness), '
+      return '$components render the same markup `$shape` ($size; $likeness), '
           '${finding.occurrences.length} times in total${onPages(finding.occurrences)}. Consider merging them.';
     case FindingKind.repeatedInline:
       final owners = finding.inlineOwners;
@@ -154,9 +173,9 @@ String describeFinding(MarkupFinding finding) {
       final where = switch (single) {
         null => 'in ${_owners(owners)}',
         '' => 'outside any component',
-        _ => 'within `$single`',
+        _ => 'within `${_plain(single)}`',
       };
-      return 'Inline markup `${finding.shape}` ($size; $likeness) repeats '
+      return 'Inline markup `$shape` ($size; $likeness) repeats '
           '${finding.occurrences.length} times $where${onPages(finding.occurrences)}. '
           'Candidate for a new component.';
   }
@@ -194,7 +213,7 @@ String renderReport(Analysis analysis, {ReportOptions options = const ReportOpti
   final pages = analysis.pages;
   final single = pages.length == 1;
 
-  out.writeln(single ? '# Anatomy of ${pages.single.url}' : '# Anatomy of ${pages.length} pages');
+  out.writeln(single ? '# Anatomy of ${_plainLong(pages.single.url)}' : '# Anatomy of ${pages.length} pages');
   out.writeln();
   out.writeln(
     '${_plural(analysis.totalElements, 'element')}, '
@@ -213,7 +232,7 @@ String renderReport(Analysis analysis, {ReportOptions options = const ReportOpti
     final ordered = [...pages]..sort((a, b) => a.reuseShare.compareTo(b.reuseShare));
     for (final page in ordered) {
       out.writeln(
-        '| ${page.url} | ${page.elements} | ${page.components} | ${page.types} | ${_percent(page.reuseShare)} |',
+        '| ${_cell(_plainLong(page.url))} | ${page.elements} | ${page.components} | ${page.types} | ${_percent(page.reuseShare)} |',
       );
     }
   }
@@ -240,18 +259,18 @@ String renderReport(Analysis analysis, {ReportOptions options = const ReportOpti
     for (final usage in analysis.types.take(options.maxTypes)) {
       final containers = (usage.containers.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
           .take(3)
-          .map((entry) => entry.key.isEmpty ? '(root)' : entry.key)
+          .map((entry) => entry.key.isEmpty ? '(root)' : _plain(entry.key))
           .join(', ');
       final cells = [
-        usage.type.name,
+        _plain(usage.type.name),
         '${usage.instances}',
         if (!single) '${usage.pages}/${pages.length}',
         '${usage.ownElements}',
         if (codeUses != null) '${codeUses[usage.type.id] ?? ''}',
         containers,
-        shortLocation(usage.type, root: options.root) ?? '',
+        _plainLong(shortLocation(usage.type, root: options.root) ?? ''),
       ];
-      out.writeln('| ${cells.join(' | ')} |');
+      out.writeln('| ${cells.map(_cell).join(' | ')} |');
     }
     if (analysis.types.length > options.maxTypes) {
       out.writeln();
@@ -270,8 +289,8 @@ String renderReport(Analysis analysis, {ReportOptions options = const ReportOpti
       final share = analysis.totalElements == 0 ? 0.0 : usage.ownElements / analysis.totalElements;
       final source = shortLocation(usage.type, root: options.root);
       out.writeln(
-        '- `${usage.type.name}`: ${_plural(usage.ownElements, 'element')} (${_percent(share)})'
-        '${source == null ? '' : ' — $source'}',
+        '- `${_plain(usage.type.name)}`: ${_plural(usage.ownElements, 'element')} (${_percent(share)})'
+        '${source == null ? '' : ' — ${_plainLong(source)}'}',
       );
     }
   }
@@ -295,7 +314,7 @@ String renderReport(Analysis analysis, {ReportOptions options = const ReportOpti
   if (options.tree) {
     for (final snapshot in analysis.snapshots) {
       out.writeln();
-      out.writeln(single ? '## Tree' : '## Tree of ${snapshot.url ?? 'page'}');
+      out.writeln(single ? '## Tree' : '## Tree of ${_plainLong(snapshot.url ?? 'page')}');
       out.writeln();
       out.writeln('```');
       out.write(renderTree(snapshot, options: options.treeOptions, root: options.root));

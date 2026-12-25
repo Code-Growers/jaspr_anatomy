@@ -70,6 +70,26 @@ void main() {
     expect(uses['package:jaspr_anatomy_example/components/layout.dart#NavLink'], 6);
   });
 
+  test('the result is not saved through a link', () {
+    final temp = Directory.systemTemp.createTempSync('jaspr_anatomy');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final outside = Directory(p.join(temp.path, 'outside'))..createSync();
+    final target = File(p.join(outside.path, 'scan.json'))..writeAsStringSync('kept');
+    final refused = throwsA(isA<ScanException>().having((error) => error.message, 'message', contains('is a link')));
+    ScanResult resultIn(String name) =>
+        ScanResult(root: p.join(temp.path, name), package: result.package, packages: result.packages, components: []);
+
+    Directory(p.join(temp.path, 'file', '.dart_tool', 'jaspr_anatomy')).createSync(recursive: true);
+    Link(p.join(temp.path, 'file', scanIndexPath)).createSync(target.path);
+    expect(() => writeScanIndex(resultIn('file')), refused);
+
+    Directory(p.join(temp.path, 'folder', '.dart_tool')).createSync(recursive: true);
+    Link(p.join(temp.path, 'folder', '.dart_tool', 'jaspr_anatomy')).createSync(outside.path);
+    expect(() => writeScanIndex(resultIn('folder')), refused);
+
+    expect(target.readAsStringSync(), 'kept');
+  });
+
   test('dependencies in a custom pub cache are not read', () async {
     final temp = Directory.systemTemp.createTempSync('jaspr_anatomy');
     addTearDown(() => temp.deleteSync(recursive: true));

@@ -1,6 +1,6 @@
 name: jaspr_anatomy
 description: See which Jaspr components make up a rendered page and where reuse is missing, as an in-page 2D/3D overlay for people and JSON reports for coding agents.
-version: 0.1.0-dev.3
+version: 0.1.0-dev.4
 repository: https://github.com/Code-Growers/jaspr_anatomy
 issue_tracker: https://github.com/Code-Growers/jaspr_anatomy/issues
 
@@ -20,6 +20,7 @@ environment:
 dependencies:
   analyzer: '>=13.1.0 <15.0.0'
   args: ^2.5.0
+  html: ^0.15.0
   jaspr: '>=0.24.0-beta.0 <0.25.0'
   path: ^1.9.1
   web: ^1.1.1

@@ -6,6 +6,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:html/parser.dart' as html_parser;
+
 import 'snapshot.dart';
 
 export 'snapshot.dart';
@@ -22,15 +24,16 @@ class InspectException implements Exception {
   String toString() => message;
 }
 
-final RegExp _dataScript = RegExp(
-  '<script[^>]*\\bid="$anatomyDataId"[^>]*>(.*?)</script>',
-  dotAll: true,
-);
-
 /// Returns the snapshot embedded in [html], or null when there is none.
+///
+/// Only a real script element counts, not text that looks like one. The server
+/// appends its script after the app's output, so the last one is the server's.
 AnatomySnapshot? extractSnapshot(String html) {
-  final match = _dataScript.firstMatch(html);
-  return match == null ? null : AnatomySnapshot.decode(match.group(1)!);
+  final scripts = html_parser
+      .parse(html)
+      .getElementsByTagName('script')
+      .where((script) => script.id == anatomyDataId && script.attributes['type'] == 'application/json');
+  return scripts.isEmpty ? null : AnatomySnapshot.decode(scripts.last.text);
 }
 
 /// A fetched page: its snapshot and the links it contains.
@@ -40,22 +43,55 @@ typedef InspectedPage = ({Uri url, AnatomySnapshot snapshot, List<Uri> links});
 class Inspector {
   Inspector({this.headers = const {}, HttpClient? client}) : _client = client ?? HttpClient();
 
-  /// Extra headers sent with every request, such as a session cookie.
+  /// Extra headers sent with every request, such as a session cookie. A
+  /// redirect to another origin is requested without them.
   final Map<String, String> headers;
   final HttpClient _client;
+
+  /// Origins of the pages asked for by name, and those they redirect to.
+  final Set<String> _origins = {};
+
+  static const int _maxRedirects = 5;
 
   void close() => _client.close(force: true);
 
   /// Fetches [url] and reads its snapshot.
-  Future<InspectedPage> fetch(Uri url) async {
+  Future<InspectedPage> fetch(Uri url) => _fetch(url, named: true);
+
+  /// Requests [url] and follows redirects. Unless the page was asked for by
+  /// name, they may only lead to [_origins].
+  Future<HttpClientResponse> _open(Uri url, {required bool named}) async {
+    var target = url;
+    for (var redirects = 0; redirects <= _maxRedirects; redirects++) {
+      if (named) {
+        _origins.add(target.origin);
+      } else if (!_origins.contains(target.origin)) {
+        throw InspectException('$url redirects to another origin: ${target.origin}');
+      }
+      final request = await _client.getUrl(target);
+      request.followRedirects = false;
+      request.headers.set(anatomyHeader, 'data');
+      if (target.origin == url.origin) headers.forEach(request.headers.set);
+      final response = await request.close();
+      if (!response.isRedirect) return response;
+
+      await response.drain<void>();
+      final location = response.headers.value(HttpHeaders.locationHeader);
+      final next = location == null ? null : Uri.tryParse(location);
+      if (next == null) throw InspectException('$url redirects without a valid address.');
+      target = target.resolveUri(next);
+      if (!(target.isScheme('http') || target.isScheme('https')) || target.host.isEmpty) {
+        throw InspectException('$url redirects to an address that is not a web page: $target');
+      }
+    }
+    throw InspectException('$url redirects more than $_maxRedirects times.');
+  }
+
+  Future<InspectedPage> _fetch(Uri url, {required bool named}) async {
     final String html;
     final int status;
     try {
-      final request = await _client.getUrl(url);
-      request.followRedirects = true;
-      request.headers.set(anatomyHeader, 'data');
-      headers.forEach(request.headers.set);
-      final response = await request.close();
+      final response = await _open(url, named: named);
       status = response.statusCode;
       html = await response.transform(utf8.decoder).join();
     } on SocketException catch (error) {
@@ -96,7 +132,7 @@ class Inspector {
       final url = queue.removeAt(0);
       final InspectedPage page;
       try {
-        page = await fetch(url);
+        page = start.contains(url) ? await fetch(url) : await _fetch(url, named: false);
       } on InspectException catch (error) {
         // The pages that were asked for by name must work.
         if (start.contains(url)) rethrow;
@@ -130,7 +166,7 @@ class Inspector {
         continue;
       }
       if (!resolved.isScheme('http') && !resolved.isScheme('https')) continue;
-      if (resolved.host != base.host || resolved.port != base.port) continue;
+      if (resolved.scheme != base.scheme || resolved.host != base.host || resolved.port != base.port) continue;
       if (_asset.hasMatch(resolved.path.toLowerCase())) continue;
       final clean = resolved.replace(fragment: '');
       final key = _identity(clean);
